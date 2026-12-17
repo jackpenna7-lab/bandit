@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bandit is a tool designed to find common security issues in Python code."""
 import argparse
+import configparser
 import fnmatch
 import logging
 import os
@@ -79,6 +80,25 @@ def _init_extensions():
     from bandit.core import extension_loader as ext_loader
 
     return ext_loader.MANAGER
+
+
+def _ini_bool(value, option_name):
+    """Convert a boolean value read from a .bandit ini file.
+
+    The ini parser returns every value as a string, and any non-empty string
+    (including "false") is truthy, so the text must be converted explicitly.
+    """
+    if value is None:
+        return None
+    try:
+        return configparser.ConfigParser.BOOLEAN_STATES[value.strip().lower()]
+    except KeyError:
+        LOG.warning(
+            "Ignoring non-boolean value %r for %s in ini file",
+            value,
+            option_name,
+        )
+        return None
 
 
 def _log_option_source(default_val, arg_val, ini_val, option_name):
@@ -502,7 +522,7 @@ def main():
         args.recursive = _log_option_source(
             parser.get_default("recursive"),
             args.recursive,
-            ini_options.get("recursive"),
+            _ini_bool(ini_options.get("recursive"), "recursive"),
             "recursive scan",
         )
 
@@ -586,7 +606,7 @@ def main():
         args.ignore_nosec = _log_option_source(
             parser.get_default("ignore_nosec"),
             args.ignore_nosec,
-            ini_options.get("ignore-nosec"),
+            _ini_bool(ini_options.get("ignore-nosec"), "ignore-nosec"),
             "do not skip lines with # nosec",
         )
 

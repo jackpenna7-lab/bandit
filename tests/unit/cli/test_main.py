@@ -167,6 +167,52 @@ class BanditCLIMainTests(testtools.TestCase):
             ),
         )
 
+    def test_ini_bool(self):
+        # Test that ini strings are converted to booleans, not left truthy
+        for text in ("true", "True", "yes", "on", "1"):
+            self.assertIs(True, bandit._ini_bool(text, "opt"))
+        for text in ("false", "False", "no", "off", "0"):
+            self.assertIs(False, bandit._ini_bool(text, "opt"))
+        self.assertIsNone(bandit._ini_bool(None, "opt"))
+
+    def test_ini_bool_invalid(self):
+        # Test that an unrecognized value is ignored with a warning
+        with mock.patch("bandit.cli.main.LOG.warning") as warn_mock:
+            self.assertIsNone(bandit._ini_bool("maybe", "opt"))
+            self.assertTrue(warn_mock.called)
+
+    def _run_main_with_ini(self, ini_options):
+        # Run main() with mocked ini options and manager, return the mocks
+        with mock.patch(
+            "bandit.cli.main._get_options_from_ini"
+        ) as mock_get_opts, mock.patch(
+            "bandit.cli.main.b_manager.BanditManager"
+        ) as mock_mgr_cls:
+            mock_get_opts.return_value = ini_options
+            mock_mgr_cls.return_value.results_count.return_value = 0
+            self.assertRaisesRegex(SystemExit, "0", bandit.main)
+            return mock_mgr_cls
+
+    @mock.patch("sys.argv", ["bandit", "test"])
+    def test_main_ini_ignore_nosec_false(self):
+        # Test that ignore-nosec = false in the ini file does not ignore nosec
+        for text in ("false", "no", "off", "0"):
+            mgr_cls = self._run_main_with_ini({"ignore-nosec": text})
+            self.assertIs(False, mgr_cls.call_args[1]["ignore_nosec"])
+
+    @mock.patch("sys.argv", ["bandit", "test"])
+    def test_main_ini_ignore_nosec_true(self):
+        # Test that ignore-nosec = true in the ini file ignores nosec
+        mgr_cls = self._run_main_with_ini({"ignore-nosec": "true"})
+        self.assertIs(True, mgr_cls.call_args[1]["ignore_nosec"])
+
+    @mock.patch("sys.argv", ["bandit", "test"])
+    def test_main_ini_recursive_false(self):
+        # Test that recursive = false in the ini file is not recursive
+        mgr_cls = self._run_main_with_ini({"recursive": "false"})
+        discover = mgr_cls.return_value.discover_files
+        self.assertIs(False, discover.call_args[0][1])
+
     def test_log_option_source_no_values(self):
         # Test that None is returned when no command argument or ini value are
         # provided
